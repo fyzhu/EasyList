@@ -2,6 +2,7 @@ package _123
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/crc32"
@@ -17,7 +18,6 @@ import (
 	"github.com/OpenListTeam/OpenList/v4/internal/model"
 	"github.com/OpenListTeam/OpenList/v4/pkg/utils"
 	"github.com/go-resty/resty/v2"
-	jsoniter "github.com/json-iterator/go"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -26,7 +26,7 @@ import (
 const (
 	Api              = "https://yun.123pan.com/api"
 	AApi             = "https://yun.123pan.com/a/api"
-	BApi             = "https://yun.123pan.com/b/api"
+	BApi             = "https://api.123panapi.com/b/api"
 	LoginApi         = "https://login.123pan.com/api"
 	MainApi          = BApi
 	SignIn           = LoginApi + "/user/sign_in"
@@ -153,6 +153,9 @@ func GetApi(rawUrl string) string {
 //}
 
 func (d *Pan123) login() error {
+	if d.Username == "" || d.Password == "" {
+		return errors.New("123 cloud token expired; scan the QR code or import a new token")
+	}
 	var body base.Json
 	if utils.IsEmailFormat(d.Username) {
 		body = base.Json{
@@ -231,17 +234,32 @@ do:
 		return nil, err
 	}
 	body := res.Body()
-	code := utils.Json.Get(body, "code").ToInt()
-	if code != 0 {
-		if !isRetry && code == 401 {
-			err := d.login()
-			if err != nil {
-				return nil, err
-			}
-			isRetry = true
-			goto do
+	var envelope struct {
+		Code    *int   `json:"code"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(body, &envelope); err != nil || envelope.Code == nil {
+		if res.IsError() {
+			return nil, fmt.Errorf("123 cloud request failed (HTTP %d)", res.StatusCode())
 		}
-		return nil, errors.New(jsoniter.Get(body, "message").ToString())
+		return nil, errors.New("invalid response from 123 cloud")
+	}
+	if !isRetry && *envelope.Code == 401 {
+		err := d.login()
+		if err != nil {
+			return nil, err
+		}
+		isRetry = true
+		goto do
+	}
+	if res.IsError() {
+		return nil, fmt.Errorf("123 cloud request failed (HTTP %d)", res.StatusCode())
+	}
+	if *envelope.Code != 0 {
+		if envelope.Message == "" {
+			return nil, fmt.Errorf("123 cloud error code %d", *envelope.Code)
+		}
+		return nil, errors.New(envelope.Message)
 	}
 	return body, nil
 }
@@ -381,10 +399,16 @@ func (d *Pan123) getFiles(ctx context.Context, parentId string, name string) ([]
 			"inDirectSpace":        "false",
 		}
 		_res, err := d.Request(FileList, http.MethodGet, func(req *resty.Request) {
-			req.SetQueryParams(query)
+			req.SetContext(ctx).SetQueryParams(query)
 		}, &resp)
 		if err != nil {
 			return nil, err
+		}
+		var payload struct {
+			Data map[string]json.RawMessage `json:"data"`
+		}
+		if err := json.Unmarshal(_res, &payload); err != nil || payload.Data["InfoList"] == nil {
+			return nil, errors.New("invalid file list response from 123 cloud")
 		}
 		log.Debug(string(_res))
 		page++

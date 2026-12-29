@@ -197,6 +197,18 @@ func admin(g *gin.RouterGroup) {
 	storage.POST("/disable", handles.DisableStorage)
 	storage.POST("/load_all", handles.LoadAllStorages)
 
+	quark := g.Group("/quark")
+	quark.POST("/qrcode", handles.QuarkLoginQRCode)
+	quark.GET("/qrcode_status", handles.QuarkLoginStatus)
+
+	aliyun := g.Group("/aliyun")
+	aliyun.POST("/qrcode", handles.AliyunLoginQRCode)
+	aliyun.GET("/qrcode_status", handles.AliyunLoginStatus)
+
+	pan123 := g.Group("/123pan")
+	pan123.POST("/qrcode", handles.Pan123LoginQRCode)
+	pan123.GET("/qrcode_status", handles.Pan123LoginStatus)
+
 	driver := g.Group("/driver")
 	driver.GET("/list", handles.ListDriverInfo)
 	driver.GET("/names", handles.ListDriverNames)
