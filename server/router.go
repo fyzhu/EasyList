@@ -209,6 +209,10 @@ func admin(g *gin.RouterGroup) {
 	pan123.POST("/qrcode", handles.Pan123LoginQRCode)
 	pan123.GET("/qrcode_status", handles.Pan123LoginStatus)
 
+	pan115 := g.Group("/115")
+	pan115.POST("/qrcode", handles.Pan115LoginQRCode)
+	pan115.GET("/qrcode_status", handles.Pan115LoginStatus)
+
 	driver := g.Group("/driver")
 	driver.GET("/list", handles.ListDriverInfo)
 	driver.GET("/names", handles.ListDriverNames)
